@@ -17,9 +17,13 @@
 
 ## 安装
 
-1. 把本目录克隆或复制到磁盘任意位置。
-2. 在 DSH 里打开 **插件 → 添加插件**，选择该目录；或调用 `install_bundle` 工具并传入绝对路径。
-3. 如果输入框那一格没有立刻变化，刷新一次页面。
+在 DSH 里打开 **插件 → 添加插件**，填入以下任意一种：
+
+- **包名**：`dsh-periodic-model-picker`；想锁版本就写 `dsh-periodic-model-picker@0.1.0`。它会从当前 profile 配置的 npm 注册表解析。
+- **仓库地址**：`github:zixiany/dsh-periodic-model-picker`，或 `https://github.com/zixiany/dsh-periodic-model-picker`。pnpm 会去 clone，所以机器上要有 `git` 且能访问 GitHub；公开仓库不需要账号。
+- **本地目录**：把本目录克隆或复制到磁盘任意位置，在同一个对话框里选它，或调用 `install_bundle` 工具传入绝对路径。
+
+如果输入框那一格没有立刻变化，刷新一次页面。
 
 要求 DSH `0.2.2-rc.5`（或至少 `conversation.input.model` 仍接受 `priority` 与 `inject` 的版本）。无构建步骤、无 npm 依赖。
 

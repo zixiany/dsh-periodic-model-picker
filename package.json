@@ -1,7 +1,9 @@
 {
   "name": "dsh-periodic-model-picker",
   "version": "0.1.0",
-  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "Periodic-table model picker for the DeepSeek Harness composer",
   "license": "GPL-3.0-or-later",
   "author": "zixiany <312738813@qq.com>",

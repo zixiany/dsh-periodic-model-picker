@@ -31,10 +31,18 @@ the model's own advertised reasoning efforts.
 
 ## Install
 
-1. Clone or copy this directory to disk.
-2. In DeepSeek Harness, open **Plugins → Add plugin** and pick the directory, or call
-   the `install_bundle` tool with its absolute path.
-3. Reload the page once if the composer seat does not switch immediately.
+In DeepSeek Harness, open **Plugins → Add plugin** and enter one of:
+
+- **The package name** — `dsh-periodic-model-picker`, or
+  `dsh-periodic-model-picker@0.1.0` to pin a version. This resolves from the npm registry
+  the profile is configured to use.
+- **The repository** — `github:zixiany/dsh-periodic-model-picker`, or the URL
+  `https://github.com/zixiany/dsh-periodic-model-picker`. pnpm clones it, so `git` must
+  be installed and GitHub reachable; a public repository needs no account.
+- **A local directory** — clone or copy this directory to disk, then choose it in the
+  same dialog, or call the `install_bundle` tool with its absolute path.
+
+Reload the page once if the composer seat does not switch immediately.
 
 Requirements: DSH `0.2.2-rc.5` or a release whose
 `conversation.input.model` slot still accepts a `priority` and an `inject` face.

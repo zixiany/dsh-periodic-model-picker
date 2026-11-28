@@ -1,0 +1,13 @@
+# Runtime data (created by the host half; user-local, never publish)
+book.json
+
+# Node / tooling leftovers
+node_modules/
+pnpm-lock.yaml
+*.log
+
+# Editors and OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

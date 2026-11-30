@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 — 2026-11-30
+
+- Clear the whole book in one action, behind a two-click confirm; provider names are kept.
+- Fill by provider: the place menu offers catalog order or provider regions, where each
+  provider takes one contiguous run of the table instead of interleaving.
+- Notes follow `provider name - model name` until you type your own; an **auto** button
+  restores the automatic note.
+- The editor can rename a provider for the whole book; the name is used in the provider
+  dropdown, the narrow list, and every automatic note, and existing automatic notes
+  follow the rename.
+- Notes may now be up to 80 characters (was 40).
+- The book file gains an optional `providers` map; older books still load.
+
 ## 0.1.0 — 2026-11-28
 
 - Replace the composer model seat with a periodic table of element aliases

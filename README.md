@@ -12,8 +12,19 @@ the model's own advertised reasoning efforts.
 ## Features
 
 - **Element aliases.** 118 cells; assign any provider/model the session's catalog
-  offers, give the cell a short headline note (up to 40 characters), and pick its
+  offers, give the cell a short headline note (up to 80 characters), and pick its
   energy level. The element symbol, note and level are what the composer shows.
+- **Fill by provider.** The **Place** menu fills empty cells either in catalog order or
+  by provider regions: with the second, each provider takes one contiguous run of the
+  table, so a provider's elements form a single band instead of interleaving.
+- **One-click clear.** **Clear** empties every element after a second confirming click
+  and keeps the provider names you typed.
+- **Automatic notes.** A new note is `provider name - model name`, so identically named
+  models from different providers stay distinguishable. Typing your own note stops the
+  follow; the **auto** button next to it restores it.
+- **Provider names.** The editor can rename a provider for the whole book. The name is
+  used in the provider menu, the narrow list, and every automatic note, and existing
+  automatic notes follow the rename.
 - **Energy rail.** A vertical, draggable excitation track that snaps to the levels the
   selected model actually advertises. "Natural state" means no explicit effort, so
   each request uses the adapter default. Electron orbits grow with the level;
@@ -52,11 +63,12 @@ No build step and no npm dependencies.
 
 1. Open a conversation. The composer's model seat shows an element badge, its note and
    the energy dots of the current model.
-2. Click it to open the table. Use **Fill from catalog** once to place every catalog
-   model into free cells, then edit cells individually.
-3. **Edit book** mode turns a click into an editor: provider, model, note, energy. The
-   energy rail applies immediately for the current element and only drafts inside the
-   editor, where **Apply** commits.
+2. Click it to open the table. Use the **Place** menu once to fill the free cells — in
+   catalog order, or grouped so each provider keeps one contiguous band — then edit
+   cells individually. **Clear** empties the table again.
+3. **Edit book** mode turns a click into an editor: provider, provider name, model,
+   note, energy. The energy rail applies immediately for the current element and only
+   drafts inside the editor, where **Apply** commits.
 4. Keyboard: arrow keys move inside the table, `Enter` selects, `E` edits, `Escape`
    closes and returns focus to the seat.
 

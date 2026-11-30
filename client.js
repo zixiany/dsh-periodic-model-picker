@@ -186,11 +186,18 @@ Og,Oganesson,noble,18,7
       'panel.search': '搜索备注 / 模型 / 符号',
       'panel.edit': '编辑元素簿',
       'panel.editOn': '完成编辑',
-      'panel.autofill': '按目录落位',
+      'panel.layout': '落位',
+      'panel.layoutSequential': '按目录顺序',
+      'panel.layoutByProvider': '按提供方分区',
+      'panel.clearAll': '清空',
+      'panel.clearAllConfirm': '确认清空？',
+      'panel.clearAllHint': '清空全部元素，保留提供方名',
       'panel.close': '关闭',
       'panel.unassigned': '未分配模型',
       'panel.current': '当前会话',
       'panel.note': '备注（主标题）',
+      'panel.noteAuto': '自动',
+      'panel.providerName': '提供方名（备注）',
       'panel.provider': 'API 提供方',
       'panel.model': '模型',
       'panel.energy': '思考能级',
@@ -207,6 +214,7 @@ Og,Oganesson,noble,18,7
       'save.pending': '保存中…',
       'save.local': '仅本地暂存',
       'applied': '已应用 · 面板保持打开',
+      'cleared': '元素簿已清空',
       'error.select': '选择失败',
       'error.unmapped': '该元素指派的模型不在当前目录中',
     }
@@ -227,11 +235,18 @@ Og,Oganesson,noble,18,7
       'panel.search': 'Search note / model / symbol',
       'panel.edit': 'Edit book',
       'panel.editOn': 'Done editing',
-      'panel.autofill': 'Fill from catalog',
+      'panel.layout': 'Place',
+      'panel.layoutSequential': 'Catalog order',
+      'panel.layoutByProvider': 'Group by provider',
+      'panel.clearAll': 'Clear',
+      'panel.clearAllConfirm': 'Confirm clear?',
+      'panel.clearAllHint': 'Remove every element; provider names stay',
       'panel.close': 'Close',
       'panel.unassigned': 'Unassigned models',
       'panel.current': 'This session',
       'panel.note': 'Note (headline)',
+      'panel.noteAuto': 'auto',
+      'panel.providerName': 'Provider name (note)',
       'panel.provider': 'API provider',
       'panel.model': 'Model',
       'panel.energy': 'Thinking energy',
@@ -248,6 +263,7 @@ Og,Oganesson,noble,18,7
       'save.pending': 'Saving…',
       'save.local': 'Local only',
       'applied': 'Applied — table stays open',
+      'cleared': 'Book cleared',
       'error.select': 'Selection failed',
       'error.unmapped': 'This element points at a model that is not in the catalog',
     }
@@ -270,7 +286,7 @@ Og,Oganesson,noble,18,7
 
     // ---------------------------------------------------------------------
     // Element book: one module-level store shared by every session's seat.
-    // Shapes: { version, cells: { [symbol]: { provider, model, note, effort } } }.
+    // Shapes: { version, cells: { [symbol]: { provider, model, note, effort } }, providers: { [id]: name } }.
     // ---------------------------------------------------------------------
     const BOOK_ROUTE = 'api/periodic-model-picker/book'
     const CACHE_KEY = 'dsh.periodic-model-picker.book.v1'
@@ -283,7 +299,7 @@ Og,Oganesson,noble,18,7
       getSnapshot() { return EMPTY_DIRECTORY_STATE },
     }
 
-    let bookSnapshot = { status: 'idle', cells: {}, save: 'idle', offline: false, error: null }
+    let bookSnapshot = { status: 'idle', cells: {}, providers: {}, save: 'idle', offline: false, error: null }
     const bookListeners = new Set()
 
     function publishBook(patch) {
@@ -304,19 +320,22 @@ Og,Oganesson,noble,18,7
     function readCache() {
       try {
         const raw = window.localStorage.getItem(CACHE_KEY)
-        if (raw === null) return {}
+        if (raw === null) return { cells: {}, providers: {} }
         const parsed = JSON.parse(raw)
-        return parsed !== null && typeof parsed === 'object' && parsed.cells !== null && typeof parsed.cells === 'object'
-          ? parsed.cells
+        if (parsed === null || typeof parsed !== 'object') return { cells: {}, providers: {} }
+        const cells = parsed.cells !== null && typeof parsed.cells === 'object' && !Array.isArray(parsed.cells) ? parsed.cells : {}
+        const providers = parsed.providers !== null && typeof parsed.providers === 'object' && !Array.isArray(parsed.providers)
+          ? parsed.providers
           : {}
+        return { cells, providers }
       } catch (_cacheUnavailable) {
-        return {}
+        return { cells: {}, providers: {} }
       }
     }
 
-    function writeCache(cells) {
+    function writeCache(cells, providers) {
       try {
-        window.localStorage.setItem(CACHE_KEY, JSON.stringify({ version: 1, cells }))
+        window.localStorage.setItem(CACHE_KEY, JSON.stringify({ version: 1, cells, providers }))
       } catch (_cacheUnavailable) {
         // Private mode or quota: the in-memory book still works this run.
       }
@@ -349,26 +368,36 @@ Og,Oganesson,noble,18,7
       if (bookLoadPromise !== null) return bookLoadPromise
       bookLoadPromise = (async () => {
         const cached = readCache()
-        publishBook({ status: 'loading', cells: cached, error: null })
+        publishBook({ status: 'loading', cells: cached.cells, providers: cached.providers, error: null })
         try {
           const response = await requestBook('GET')
           if (response !== null && response.ok === true && response.value !== undefined && response.value !== null) {
-            const hostCells = response.value.cells !== null && typeof response.value.cells === 'object' ? response.value.cells : {}
-            if (Object.keys(hostCells).length === 0 && Object.keys(cached).length > 0) {
-              publishBook({ status: 'ready', cells: cached, offline: false, error: null })
+            const hostValue = response.value
+            const hostCells = hostValue.cells !== null && typeof hostValue.cells === 'object' ? hostValue.cells : {}
+            // A host from before 0.2.0 answers without a `providers` key at all; it
+            // cannot store provider names, so the cached ones stay authoritative
+            // until the host is updated rather than being dropped.
+            const hostHasProviders = Object.prototype.hasOwnProperty.call(hostValue, 'providers')
+            const hostProviders = hostHasProviders && hostValue.providers !== null && typeof hostValue.providers === 'object'
+              ? hostValue.providers
+              : {}
+            const providers = hostHasProviders ? hostProviders : cached.providers
+            if (Object.keys(hostCells).length === 0 && Object.keys(cached.cells).length > 0) {
+              publishBook({ status: 'ready', cells: cached.cells, providers: cached.providers, offline: false, error: null })
               void flushBook()
             } else {
-              publishBook({ status: 'ready', cells: hostCells, offline: false, error: null })
-              writeCache(hostCells)
+              publishBook({ status: 'ready', cells: hostCells, providers, offline: false, error: null })
+              writeCache(hostCells, providers)
             }
           } else {
             const message = response !== null && response.error !== undefined ? response.error.message : null
-            publishBook({ status: 'ready', cells: cached, offline: true, error: message })
+            publishBook({ status: 'ready', cells: cached.cells, providers: cached.providers, offline: true, error: message })
           }
         } catch (error) {
           publishBook({
             status: 'ready',
-            cells: cached,
+            cells: cached.cells,
+            providers: cached.providers,
             offline: true,
             error: error !== null && typeof error === 'object' && error.message !== undefined ? String(error.message) : String(error),
           })
@@ -383,8 +412,9 @@ Og,Oganesson,noble,18,7
     /** Push the current book; a failure keeps the local copy authoritative. */
     async function flushBook() {
       const cells = bookSnapshot.cells
+      const providers = bookSnapshot.providers
       try {
-        const response = await requestBook('POST', { version: 1, cells })
+        const response = await requestBook('POST', { version: 1, cells, providers })
         if (response !== null && response.ok === true) {
           publishBook({ save: 'saved', offline: false, error: null })
           return
@@ -405,7 +435,7 @@ Og,Oganesson,noble,18,7
 
     /** Queue one debounced save after a local change. */
     function queueSave() {
-      writeCache(bookSnapshot.cells)
+      writeCache(bookSnapshot.cells, bookSnapshot.providers)
       publishBook({ save: 'pending' })
       if (saveTimer !== null) window.clearTimeout(saveTimer)
       saveTimer = window.setTimeout(() => { saveTimer = null; void flushBook() }, 350)
@@ -435,8 +465,65 @@ Og,Oganesson,noble,18,7
       return account.concat(rest)
     }
 
-    function providerLabel(group, t) {
+    /** The readable name of one provider: the user's own name first, the catalog's after. */
+    function providerName(group, labels, t) {
+      if (group === undefined || group === null) return ''
+      const custom = labels !== undefined && labels !== null ? labels[group.id] : undefined
+      if (typeof custom === 'string' && custom.trim() !== '') return custom.trim()
       return group.id === 'deepseek-account' ? t('provider.account') : group.name
+    }
+
+    /** The automatic note: provider name, a hyphen, then the model name. */
+    function autoNote(group, model, labels, t) {
+      const modelName = model === undefined || model === null || typeof model.name !== 'string' ? '' : model.name
+      return `${providerName(group, labels, t)}-${modelName}`.slice(0, 80)
+    }
+
+    /**
+     * Whether a stored note is one the book derives by itself: empty, the bare
+     * model name, or the current automatic note. Only such notes follow a
+     * provider rename; a note the user typed is never rewritten.
+     */
+    function noteIsAuto(note, group, modelId, labels, t) {
+      if (typeof note !== 'string' || note === '') return true
+      const models = group !== undefined && group !== null && Array.isArray(group.models) ? group.models : []
+      const found = models.find(entry => entry.id === modelId)
+      const modelName = found === undefined ? modelId : found.name
+      return note === modelName || note === autoNote(group, found, labels, t)
+    }
+
+    /** Rename one provider for the whole book and follow it in the auto notes. */
+    function setProviderLabel(group, label, state, t) {
+      const providers = Object.assign({}, bookSnapshot.providers)
+      const previous = providerName(group, providers, t)
+      const trimmed = typeof label === 'string' ? label.trim().slice(0, 40) : ''
+      if (trimmed === '') delete providers[group.id]
+      else providers[group.id] = trimmed
+      const next = providerName(group, providers, t)
+      if (next === previous) {
+        publishBook({ providers })
+        queueSave()
+        return
+      }
+      const cells = {}
+      for (const [symbol, cell] of Object.entries(bookSnapshot.cells)) {
+        if (cell.provider !== group.id) {
+          cells[symbol] = cell
+          continue
+        }
+        cells[symbol] = noteIsAuto(cell.note, group, cell.model, bookSnapshot.providers, t)
+          ? Object.assign({}, cell, { note: autoNote(group, { name: modelNameOf(group, cell.model) }, providers, t) })
+          : cell
+      }
+      publishBook({ cells, providers })
+      queueSave()
+    }
+
+    /** A model name from the group's catalog list, falling back to the stored id. */
+    function modelNameOf(group, modelId) {
+      const models = group !== undefined && group !== null && Array.isArray(group.models) ? group.models : []
+      const found = models.find(entry => entry.id === modelId)
+      return found === undefined ? modelId : found.name
     }
 
     function findModel(state, provider, model) {
@@ -495,9 +582,19 @@ Og,Oganesson,noble,18,7
       return null
     }
 
+    /** Whether the catalog model already sits in some cell. */
+    function isAssigned(cells, provider, model) {
+      for (const symbol of Object.keys(cells)) {
+        const cell = cells[symbol]
+        if (cell.provider === provider && cell.model === model) return true
+      }
+      return false
+    }
+
     /** Fill empty cells from the catalog order; never moves an existing element. */
-    function autoFill(state) {
+    function autoFill(state, t) {
       const cells = Object.assign({}, bookSnapshot.cells)
+      const labels = bookSnapshot.providers
       const assigned = new Set()
       for (const key of Object.keys(cells)) assigned.add(`${cells[key].provider}/${cells[key].model}`)
       let cursor = 0
@@ -508,11 +605,54 @@ Og,Oganesson,noble,18,7
           if (assigned.has(id)) continue
           while (cursor < ELEMENTS.length && cells[ELEMENTS[cursor].symbol] !== undefined) cursor += 1
           if (cursor >= ELEMENTS.length) return
-          cells[ELEMENTS[cursor].symbol] = { provider: group.id, model: model.id, note: model.name, effort: null }
+          cells[ELEMENTS[cursor].symbol] = { provider: group.id, model: model.id, note: autoNote(group, model, labels, t), effort: null }
           cursor += 1
         }
       }
       publishBook({ cells })
+      queueSave()
+    }
+
+    /** Table order for region layout: rows top to bottom, then columns left to right. */
+    const REGION_ORDER = ELEMENTS.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x))
+
+    /**
+     * Fill empty cells provider by provider: each catalog provider takes one
+     * contiguous run of table order, so its elements form a single band rather
+     * than interleaving with other providers. Run sizes follow how many models
+     * the provider still lacks; occupied cells are skipped and nothing moves.
+     */
+    function autoFillByProvider(state, t) {
+      const cells = Object.assign({}, bookSnapshot.cells)
+      const labels = bookSnapshot.providers
+      const plan = []
+      for (const group of orderedGroups(state)) {
+        const models = Array.isArray(group.models) ? group.models : []
+        const pending = models.filter(model => !isAssigned(cells, group.id, model.id))
+        if (pending.length > 0) plan.push({ group, models: pending })
+      }
+      if (plan.length === 0) return
+      const free = REGION_ORDER.filter(element => cells[element.symbol] === undefined)
+      let cursor = 0
+      for (const entry of plan) {
+        for (const model of entry.models) {
+          if (cursor >= free.length) {
+            publishBook({ cells })
+            queueSave()
+            return
+          }
+          const element = free[cursor]
+          cursor += 1
+          cells[element.symbol] = { provider: entry.group.id, model: model.id, note: autoNote(entry.group, model, labels, t), effort: null }
+        }
+      }
+      publishBook({ cells })
+      queueSave()
+    }
+
+    /** Empty every element but keep the provider names the user typed. */
+    function clearAllCells() {
+      publishBook({ cells: {} })
       queueSave()
     }
 
@@ -548,7 +688,7 @@ Og,Oganesson,noble,18,7
 @keyframes pmp-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){.pmp-spin{animation:none}}
 .pmp-panel{position:fixed;z-index:1200;display:flex;flex-direction:column;border-radius:14px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);border:1px solid var(--dsw-alias-border-l1);box-shadow:0 20px 60px rgba(0,0,0,.28);overflow:hidden;font-size:12px}
-.pmp-head{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.pmp-head{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);flex-wrap:wrap;row-gap:6px}
 .pmp-title{font-size:12px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
 .pmp-search{flex:1;min-width:80px;height:26px;padding:0 8px;border-radius:7px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;outline:none}
 .pmp-search:focus{border-color:var(--dsw-alias-brand-primary)}
@@ -611,6 +751,14 @@ Og,Oganesson,noble,18,7
 .pmp-item .meta{color:var(--dsw-alias-label-secondary);font-size:11px;margin-left:auto;white-space:nowrap;padding-left:8px}
 .pmp-err{color:var(--dsw-alias-state-error-primary)}
 .pmp-empty{padding:18px 10px;color:var(--dsw-alias-label-secondary);font-size:12px;text-align:center}
+.pmp-menu{position:relative;flex:none}
+.pmp-menupop{position:absolute;top:100%;right:0;margin-top:4px;min-width:136px;padding:4px;border-radius:9px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l1);box-shadow:0 12px 32px rgba(0,0,0,.24);display:flex;flex-direction:column;gap:1px;z-index:4}
+.pmp-menuitem{height:26px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:pointer;white-space:nowrap}
+.pmp-menuitem:hover{background:var(--dsw-alias-bg-layer-2)}
+.pmp-menuitem:disabled{opacity:.5;cursor:default}
+.pmp-btn.is-danger{border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 55%, transparent);color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
+.pmp-inline{display:flex;align-items:center;gap:6px}
+.pmp-inline .pmp-input{flex:1;min-width:0}
   `
 
     /**
@@ -791,11 +939,14 @@ Og,Oganesson,noble,18,7
     }
 
     /**
-     * Provider/model/note/energy editor for one element.
+     * Provider/model/note/energy editor for one element. The note follows the
+     * automatic "provider name - model name" until the user types in it, and the
+     * provider name can be renamed for the whole book right here.
      * @returns the inspector form.
      */
     function CellEditor(props) {
-      const { symbol, cell, groups, t, onApply, onClear, onDone } = props
+      const { symbol, cell, groups, labels, t, onApply, onClear, onDone } = props
+      const labelMap = labels === undefined || labels === null ? {} : labels
       const element = ELEMENT_BY_SYMBOL.get(symbol)
       const firstGroup = groups[0]
       const [provider, setProvider] = React.useState(cell === undefined ? (firstGroup === undefined ? '' : firstGroup.id) : cell.provider)
@@ -807,23 +958,33 @@ Og,Oganesson,noble,18,7
       const knownModel = models.some(entry => entry.id === model) ? model : (models[0] === undefined ? '' : models[0].id)
       const selectedModel = models.find(entry => entry.id === knownModel) || models[0]
       const efforts = effortsOf(selectedModel)
-      const [note, setNote] = React.useState(cell === undefined
-        ? (selectedModel === undefined ? '' : selectedModel.name)
+      // null means the note is still automatic and follows provider name + model name.
+      const [noteDraft, setNoteDraft] = React.useState(cell === undefined || noteIsAuto(cell.note, group, cell.model, labelMap, t)
+        ? null
         : cell.note)
+      const [labelDraft, setLabelDraft] = React.useState(group === undefined || labelMap[group.id] === undefined ? '' : labelMap[group.id])
       const [effort, setEffort] = React.useState(cell === undefined || !cell.effort ? '' : cell.effort)
       const [dirty, setDirty] = React.useState(false)
 
       const effectiveEffort = efforts.some(entry => entry.id === effort) ? effort : ''
       const canApply = group !== undefined && knownModel !== ''
+      const draftName = labelDraft.trim()
+      const effectiveLabels = group === undefined || draftName === ''
+        ? labelMap
+        : Object.assign({}, labelMap, { [group.id]: draftName })
+      const automaticNote = autoNote(group, selectedModel, effectiveLabels, t)
+      const shownNote = noteDraft === null ? automaticNote : noteDraft
+      const storedLabel = group === undefined || labelMap[group.id] === undefined ? '' : labelMap[group.id]
 
       const apply = () => {
         if (!canApply) return
+        const typed = shownNote.trim()
         onApply(symbol, {
           provider: group.id,
           model: knownModel,
-          note: note.trim() === '' ? (selectedModel === undefined ? knownModel : selectedModel.name) : note.trim(),
+          note: (typed === '' ? automaticNote : typed).slice(0, 80),
           effort: effectiveEffort === '' ? null : effectiveEffort,
-        })
+        }, draftName === storedLabel ? null : draftName)
         setDirty(false)
       }
 
@@ -850,9 +1011,22 @@ Og,Oganesson,noble,18,7
               const nextModels = next !== undefined && Array.isArray(next.models) ? next.models : []
               setModel(nextModels[0] === undefined ? '' : nextModels[0].id)
               setEffort('')
+              setLabelDraft(next !== undefined && labelMap[next.id] !== undefined ? labelMap[next.id] : '')
               setDirty(true)
             },
-          }, groups.map(entry => h('option', { key: entry.id, value: entry.id }, providerLabel(entry, t)))),
+          }, groups.map(entry => h('option', { key: entry.id, value: entry.id }, providerName(entry, labelMap, t)))),
+        ]),
+        h('label', { key: 'pn', className: 'pmp-row' }, [
+          h('span', { key: 'l', className: 'pmp-label' }, t('panel.providerName')),
+          h('input', {
+            key: 'i',
+            className: 'pmp-input',
+            type: 'text',
+            maxLength: 40,
+            value: labelDraft,
+            placeholder: group === undefined ? '' : providerName(group, {}, t),
+            onChange: (event) => { setLabelDraft(event.target.value); setDirty(true) },
+          }),
         ]),
         h('label', { key: 'm', className: 'pmp-row' }, [
           h('span', { key: 'l', className: 'pmp-label' }, t('panel.model')),
@@ -864,17 +1038,27 @@ Og,Oganesson,noble,18,7
           }, models.map(entry => h('option', { key: entry.id, value: entry.id }, entry.name))),
         ]),
         h('label', { key: 'n', className: 'pmp-row' }, [
-          h('span', { key: 'l', className: 'pmp-label' }, t('panel.note')),
-          h('input', {
-            key: 'i',
-            className: 'pmp-input',
-            type: 'text',
-            maxLength: 40,
-            value: note,
-            placeholder: t('panel.note'),
-            onChange: (event) => { setNote(event.target.value); setDirty(true) },
-            onKeyDown: (event) => { if (event.key === 'Enter') apply() },
-          }),
+          h('span', { key: 'l', className: 'pmp-label' },
+            noteDraft === null ? `${t('panel.note')} · ${t('panel.noteAuto')}` : t('panel.note')),
+          h('div', { key: 'r', className: 'pmp-inline' }, [
+            h('input', {
+              key: 'i',
+              className: 'pmp-input',
+              type: 'text',
+              maxLength: 80,
+              value: shownNote,
+              placeholder: t('panel.note'),
+              onChange: (event) => { setNoteDraft(event.target.value); setDirty(true) },
+              onKeyDown: (event) => { if (event.key === 'Enter') apply() },
+            }),
+            noteDraft === null ? null : h('button', {
+              key: 'auto',
+              type: 'button',
+              className: 'pmp-btn',
+              title: t('panel.noteAuto'),
+              onClick: () => { setNoteDraft(null); setDirty(true) },
+            }, t('panel.noteAuto')),
+          ]),
         ]),
         h('div', { key: 'e', className: 'pmp-row' }, [
           h('span', { key: 'l', className: 'pmp-label' }, t('panel.energy')),
@@ -925,9 +1109,12 @@ Og,Oganesson,noble,18,7
       const [layout, setLayout] = React.useState(null)
       const [notice, setNotice] = React.useState(null)
       const [applied, setApplied] = React.useState(null)
+      const [menuOpen, setMenuOpen] = React.useState(false)
+      const [confirmClear, setConfirmClear] = React.useState(false)
       const triggerRef = React.useRef(null)
       const panelRef = React.useRef(null)
       const searchRef = React.useRef(null)
+      const menuRef = React.useRef(null)
 
       const current = state.current
       const currentKey = current === null ? '' : `${current.provider}/${current.model}`
@@ -969,6 +1156,49 @@ Og,Oganesson,noble,18,7
       }, [applied])
 
       const flashApplied = () => { setApplied(t('applied')) }
+
+      React.useEffect(() => {
+        if (!menuOpen) return undefined
+        const onDown = (event) => {
+          const menu = menuRef.current
+          if (menu !== null && menu.contains(event.target)) return
+          setMenuOpen(false)
+        }
+        document.addEventListener('mousedown', onDown)
+        return () => { document.removeEventListener('mousedown', onDown) }
+      }, [menuOpen])
+
+      // A destructive clear asks for a second click, then forgets the question.
+      React.useEffect(() => {
+        if (!confirmClear) return undefined
+        const timer = window.setTimeout(() => setConfirmClear(false), 4000)
+        return () => { window.clearTimeout(timer) }
+      }, [confirmClear])
+
+      React.useEffect(() => {
+        if (open) return
+        setMenuOpen(false)
+        setConfirmClear(false)
+      }, [open])
+
+      const runFill = (mode) => {
+        setMenuOpen(false)
+        setNotice(null)
+        if (mode === 'provider') autoFillByProvider(state, t)
+        else autoFill(state, t)
+      }
+
+      const askClear = () => {
+        setNotice(null)
+        if (!confirmClear) {
+          setConfirmClear(true)
+          return
+        }
+        setConfirmClear(false)
+        clearAllCells()
+        setEditing(null)
+        setNotice(t('cleared'))
+      }
 
       const measure = React.useCallback(() => {
         const element = triggerRef.current
@@ -1103,7 +1333,11 @@ Og,Oganesson,noble,18,7
         void choose(next)
       }
 
-      const applyCell = (symbol, cell) => {
+      const applyCell = (symbol, cell, labelChange) => {
+        if (labelChange !== null && labelChange !== undefined) {
+          const target = groups.find(entry => entry.id === cell.provider)
+          if (target !== undefined) setProviderLabel(target, labelChange, state, t)
+        }
         assignCell(symbol, cell)
         setEditing(null)
         const found = findModel(state, cell.provider, cell.model)
@@ -1164,22 +1398,46 @@ Og,Oganesson,noble,18,7
             'aria-pressed': editMode ? true : false,
             onClick: () => { setEditMode(!editMode); setEditing(null) },
           }, editMode ? t('panel.editOn') : t('panel.edit')),
+          h('div', { key: 'fill', ref: menuRef, className: 'pmp-menu' }, [
+            h('button', {
+              key: 'b',
+              type: 'button',
+              className: 'pmp-btn',
+              'aria-haspopup': 'menu',
+              'aria-expanded': menuOpen ? 'true' : 'false',
+              disabled: groups.length === 0,
+              onClick: () => { setMenuOpen(!menuOpen); setConfirmClear(false) },
+            }, `${t('panel.layout')} \u25BE`),
+            menuOpen ? h('div', { key: 'pop', className: 'pmp-menupop', role: 'menu' }, [
+              h('button', {
+                key: 'seq', type: 'button', role: 'menuitem', className: 'pmp-menuitem',
+                disabled: groups.length === 0, onClick: () => runFill('sequential'),
+              }, t('panel.layoutSequential')),
+              h('button', {
+                key: 'byp', type: 'button', role: 'menuitem', className: 'pmp-menuitem',
+                disabled: groups.length === 0, onClick: () => runFill('provider'),
+              }, t('panel.layoutByProvider')),
+            ]) : null,
+          ]),
           h('button', {
-            key: 'fill',
+            key: 'clear',
             type: 'button',
-            className: 'pmp-btn',
-            disabled: groups.length === 0,
-            onClick: () => autoFill(state),
-          }, t('panel.autofill')),
+            className: confirmClear ? 'pmp-btn is-danger' : 'pmp-btn',
+            disabled: Object.keys(book.cells).length === 0,
+            title: t('panel.clearAllHint'),
+            onClick: askClear,
+          }, confirmClear ? t('panel.clearAllConfirm') : t('panel.clearAll')),
           h('button', { key: 'close', type: 'button', className: 'pmp-btn', onClick: closePanel }, t('panel.close')),
         ]),
         h('div', { key: 'body', className: 'pmp-body' }, layout.narrow
           ? h('div', { key: 'list', className: 'pmp-list' }, editing === null
             ? renderList()
             : h(CellEditor, {
+              key: editing,
               symbol: editing,
               cell: book.cells[editing],
               groups,
+              labels: book.providers,
               t,
               onApply: applyCell,
               onClear: clearEditing,
@@ -1243,9 +1501,11 @@ Og,Oganesson,noble,18,7
                   ],
               ]
               : h(CellEditor, {
+                key: editing,
                 symbol: editing,
                 cell: book.cells[editing],
                 groups,
+                labels: book.providers,
                 t,
                 onApply: applyCell,
                 onClear: clearEditing,
@@ -1296,7 +1556,7 @@ Og,Oganesson,noble,18,7
           })
           if (items.length === 0) continue
           rows.push(h('div', { key: group.id, className: 'pmp-group' }, [
-            h('div', { key: 'h', className: 'pmp-grouphead' }, providerLabel(group, t)),
+            h('div', { key: 'h', className: 'pmp-grouphead' }, providerName(group, book.providers, t)),
           ].concat(items)))
         }
         const unassigned = []
@@ -1311,7 +1571,7 @@ Og,Oganesson,noble,18,7
               onClick: () => {
                 const symbol = nextFreeSymbol(book.cells)
                 if (symbol === null) return
-                const cell = { provider: group.id, model: entry.id, note: entry.name, effort: null }
+                const cell = { provider: group.id, model: entry.id, note: autoNote(group, entry, book.providers, t), effort: null }
                 assignCell(symbol, cell)
                 setEditing(symbol)
                 setEditMode(true)
@@ -1320,7 +1580,7 @@ Og,Oganesson,noble,18,7
             }, [
               h('span', { key: 's', className: 'pmp-sym is-empty' }, '+'),
               h('span', { key: 'n' }, entry.name),
-              h('span', { key: 'm', className: 'meta' }, providerLabel(group, t)),
+              h('span', { key: 'm', className: 'meta' }, providerName(group, book.providers, t)),
             ]))
           }
         }

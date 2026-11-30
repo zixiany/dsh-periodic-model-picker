@@ -24,6 +24,12 @@ const MAX_BODY_BYTES = 512 * 1024
 /** Element symbols the client may store: one or two letters, first uppercase. */
 const SYMBOL_RE = /^[A-Z][a-z]?$/
 
+/** Longest stored provider display name; notes are at most 80 characters. */
+const MAX_PROVIDER_LABEL = 40
+
+/** Longest provider id accepted as a key of the provider-name map. */
+const MAX_PROVIDER_ID = 120
+
 /** Default location: the package's own directory, never the user's home. */
 function defaultStorePath() {
   return join(dirname(fileURLToPath(import.meta.url)), 'book.json')
@@ -38,6 +44,7 @@ function defaultStorePath() {
  */
 function sanitize(value) {
   const cells = {}
+  const providers = {}
   const source = value !== null && typeof value === 'object' ? value.cells : undefined
   if (source !== null && typeof source === 'object' && !Array.isArray(source)) {
     for (const [symbol, cell] of Object.entries(source)) {
@@ -50,7 +57,18 @@ function sanitize(value) {
       cells[symbol] = { provider: cell.provider, model: cell.model, note, effort }
     }
   }
-  return { version: 1, cells }
+  // User-chosen provider display names. They are display-only aliases: an empty
+  // or over-long name is dropped rather than rejected, so the catalog name wins.
+  const labels = value !== null && typeof value === 'object' ? value.providers : undefined
+  if (labels !== null && typeof labels === 'object' && !Array.isArray(labels)) {
+    for (const [id, label] of Object.entries(labels)) {
+      if (id === '' || id.length > MAX_PROVIDER_ID) continue
+      if (typeof label !== 'string') continue
+      const trimmed = label.trim().slice(0, MAX_PROVIDER_LABEL)
+      if (trimmed !== '') providers[id] = trimmed
+    }
+  }
+  return { version: 1, cells, providers }
 }
 
 /**
@@ -80,7 +98,7 @@ async function readBook(storePath) {
     text = await readFile(storePath, 'utf8')
   } catch (error) {
     if (error !== null && typeof error === 'object' && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) {
-      return { ok: true, value: { version: 1, cells: {} } }
+      return { ok: true, value: { version: 1, cells: {}, providers: {} } }
     }
     return { ok: false, message: `${error && error.message ? error.message : String(error)}` }
   }

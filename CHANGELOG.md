@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 — 2026-12-01
+
+- The Chinese README is now `README.md`, so GitHub and npm show it first; the English
+  text moved to `README.en.md`.
+
 ## 0.2.0 — 2026-11-30
 
 - Clear the whole book in one action, behind a two-click confirm; provider names are kept.

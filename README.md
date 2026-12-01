@@ -2,117 +2,75 @@
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-A DeepSeek Harness (DSH) plugin that replaces the composer's model selector with a
-periodic table. Each element maps to one provider/model pair from the session's
-catalog, carries a headline note, and remembers a thinking "energy level" taken from
-the model's own advertised reasoning efforts.
+把 DeepSeek Harness（DSH）聊天输入框里那一格模型选择器换成一张元素周期表。每个元素格子绑定一个「API 提供方 / 模型」，备注就是格子里的主标题；选模型的同时也在选思考强度（能级）。
 
-[中文说明](README.zh.md)
+[English](README.en.md)
 
-## Features
+## 特性
 
-- **Element aliases.** 118 cells; assign any provider/model the session's catalog
-  offers, give the cell a short headline note (up to 80 characters), and pick its
-  energy level. The element symbol, note and level are what the composer shows.
-- **Fill by provider.** The **Place** menu fills empty cells either in catalog order or
-  by provider regions: with the second, each provider takes one contiguous run of the
-  table, so a provider's elements form a single band instead of interleaving.
-- **One-click clear.** **Clear** empties every element after a second confirming click
-  and keeps the provider names you typed.
-- **Automatic notes.** A new note is `provider name - model name`, so identically named
-  models from different providers stay distinguishable. Typing your own note stops the
-  follow; the **auto** button next to it restores it.
-- **Provider names.** The editor can rename a provider for the whole book. The name is
-  used in the provider menu, the narrow list, and every automatic note, and existing
-  automatic notes follow the rename.
-- **Energy rail.** A vertical, draggable excitation track that snaps to the levels the
-  selected model actually advertises. "Natural state" means no explicit effort, so
-  each request uses the adapter default. Electron orbits grow with the level;
-  `prefers-reduced-motion` turns the animation off.
-- **The picker stays open.** Choosing an element applies the selection but leaves the
-  table open for comparison; close it by clicking outside, pressing Escape, or
-  clicking the composer seat again.
-- **One global element book.** Every session and workspace shares it. It is stored as
-  `book.json` inside this package (override the path with the row's `storePath`
-  config) and cached in the browser, so the UI keeps working when the host route is
-  unavailable.
-- **Narrow windows.** Below 760 px the grid degrades to a provider-grouped list with
-  unassigned models one click away.
-- **Bilingual UI** (zh/en) through the host locale service.
+- **元素别名**：118 个格子，绑当前目录里任意 provider/model，备注最多 80 字；输入框里显示的元素、备注和能级点就是当前模型的状态。
+- **按提供方分区落位**：顶栏「落位 ▾」里可选「按目录顺序」或「按提供方分区」。后者让同一个提供方的模型占一段**连续区间**，每个提供方形成一条连续色带，而不是互相穿插。
+- **一键清空**：「清空」两段确认后清掉全部元素，**保留**你改过的提供方名。
+- **备注自动跟随**：新格子的备注是「提供方名-模型名」，解决不同提供方同名模型分不清的问题；手输后停止跟随，旁边的「自动」按钮可恢复。
+- **提供方名（备注）**：编辑器里可给提供方起全局名字，提供方菜单、窄窗口列表和所有自动备注都用它；改名时该提供方下仍是自动备注的格子会同步改写。
+- **能级轨**：竖直可拖动的激发轨，松手吸附到该模型**真实公布**的档位。「自然态」表示不指定难度，由适配器用默认值。电子轨道环随档位增加；`prefers-reduced-motion` 下关闭动画。
+- **选中后不关表**：点元素立即应用，但周期表保持打开方便连续比较；点表外、按 Esc、或再点一次输入框里的元素按钮才关闭。
+- **全局元素簿**：所有会话、所有工作区共用一份，存在本插件目录的 `book.json`（可用配置项 `storePath` 改路径），浏览器另留一份缓存。
+- **窄窗口退化**：面板宽度 < 760px 时变成按提供方分组的列表，未分配模型一键落位。
+- **中英双语**：走宿主的 locale 服务。
 
-## Install
+## 安装
 
-In DeepSeek Harness, open **Plugins → Add plugin** and enter one of:
+在 DSH 里打开 **插件 → 添加插件**，填入以下任意一种：
 
-- **The package name** — `dsh-periodic-model-picker`, or
-  `dsh-periodic-model-picker@0.1.0` to pin a version. This resolves from the npm registry
-  the profile is configured to use.
-- **The repository** — `github:zixiany/dsh-periodic-model-picker`, or the URL
-  `https://github.com/zixiany/dsh-periodic-model-picker`. pnpm clones it, so `git` must
-  be installed and GitHub reachable; a public repository needs no account.
-- **A local directory** — clone or copy this directory to disk, then choose it in the
-  same dialog, or call the `install_bundle` tool with its absolute path.
+- **包名**：`dsh-periodic-model-picker`；想锁版本就写 `dsh-periodic-model-picker@0.2.1`。它会从当前 profile 配置的 npm 注册表解析。
+- **仓库地址**：`github:zixiany/dsh-periodic-model-picker`，或 `https://github.com/zixiany/dsh-periodic-model-picker`。pnpm 会去 clone，所以机器上要有 `git` 且能访问 GitHub；公开仓库不需要账号。
+- **本地目录**：把本目录克隆或复制到磁盘任意位置，在同一个对话框里选它，或调用 `install_bundle` 工具传入绝对路径。
 
-Reload the page once if the composer seat does not switch immediately.
+如果输入框那一格没有立刻变化，刷新一次页面。
 
-Requirements: DSH `0.2.2-rc.5` or a release whose
-`conversation.input.model` slot still accepts a `priority` and an `inject` face.
-No build step and no npm dependencies.
+要求 DSH `0.2.2-rc.5`（或至少 `conversation.input.model` 仍接受 `priority` 与 `inject` 的版本）。无构建步骤、无 npm 依赖。
 
-## Usage
+## 用法
 
-1. Open a conversation. The composer's model seat shows an element badge, its note and
-   the energy dots of the current model.
-2. Click it to open the table. Use the **Place** menu once to fill the free cells — in
-   catalog order, or grouped so each provider keeps one contiguous band — then edit
-   cells individually. **Clear** empties the table again.
-3. **Edit book** mode turns a click into an editor: provider, provider name, model,
-   note, energy. The energy rail applies immediately for the current element and only
-   drafts inside the editor, where **Apply** commits.
-4. Keyboard: arrow keys move inside the table, `Enter` selects, `E` edits, `Escape`
-   closes and returns focus to the seat.
+1. 打开对话，输入框右侧出现元素徽章 + 备注 + 能级点。
+2. 点开周期表，用顶栏「落位 ▾」一次性填空格：按目录顺序，或按提供方分区（每个提供方一条连续带），再逐个改。「清空」可整体重置。
+3. 开「编辑元素簿」后点击格子就是编辑：提供方、提供方名、模型、备注、能级。当前元素的能级轨拖完立即生效；编辑器里的只改草稿，点「应用」才落盘。
+4. 键盘：方向键在表内移动，`Enter` 选中，`E` 编辑，`Esc` 关闭并把焦点还给触发器。
 
-## How it works
+## 实现要点
 
-- The client half registers a replacement for the `conversation.input.model` seat with
-  `priority: -1`, which shadows the shipped selector for the same slot.
-- It reads the session's shared model directory (`ctx.modelDirectories`), so the
-  `/model` popup and this table always agree on the current selection.
-- Selecting submits the exact `{ provider, model, reasoningEffort? }` trio; omitted
-  effort means "adapter default". A running step keeps the route it started with.
-- The host half serves one exact Fetch route, `/api/periodic-model-picker/book`, on the
-  authenticated channel. It rewrites `book.json` as a whole file and reports an
-  unreadable file instead of replacing it.
+- 客户端用 `priority: -1` 注册 `conversation.input.model` 的替代座位，从而顶掉宿主原选择器。
+- 读取会话共享的模型目录（`ctx.modelDirectories`），所以 `/model` 弹窗和周期表始终是同一份选择。
+- 提交的是精确的 `{ provider, model, reasoningEffort? }`；省略 effort 表示用适配器默认值。正在跑的一步保持原路由。
+- 主机端只提供一条 `/api/periodic-model-picker/book` 精确 Fetch 路由，整文件重写 `book.json`；文件损坏时报错而不是拿空簿覆盖。
 
-## Data and privacy
+## 数据与隐私
 
-- The element book is display-only aliases; it is never written into a session log and
-  never sent to a model provider.
-- Nothing leaves the machine. No network requests, no telemetry.
-- The host writes exactly one JSON file. It never deletes anything else.
+- 元素簿只是展示用别名，不会写入会话日志，也不会发给模型提供方。
+- 不联网、不埋点。
+- 主机端只写这一个 JSON 文件，不删除其它任何文件。
 
-## Limitations
+## 限制
 
-- Only the composer seat is replaced. The `/model` popup keeps its shipped look.
-- Reasoning levels are limited to the ones the model adapter advertises.
-- The seat replacement depends on the versioned slot contract; a future DSH release may
-  change the option names and require an update here.
-- Elements are assigned by model, so two elements pointing at the same model both
-  resolve to the earlier (lower atomic number) cell for highlighting.
+- 只替换输入框那一格；`/model` 弹窗保持宿主原样。
+- 能级只能选模型适配器公布的档位。
+- 座位替换依赖版本化的槽位契约，DSH 升级可能改名，需要跟着改。
+- 元素按模型绑定，两个元素指向同一模型时，高亮取原子序数较小的那个。
 
-## Development
+## 开发
 
 ```
-package.json        bundle manifest (dsh.bundle.patch + dsh.client)
-cordis.patch.yml    the row this bundle inserts
-index.js            host half: the element-book route
-client.js           client half: seat replacement, element table, energy rail, book store
-locale/*.json       Plugin Manager display metadata
-docs/DETAIL.md      longer notes (Chinese)
+package.json        bundle 清单（dsh.bundle.patch + dsh.client）
+cordis.patch.yml    插入的 row
+index.js            主机端：元素簿路由
+client.js           客户端：座位替换、元素表、能级轨、元素簿存储
+locale/*.json       插件管理器显示信息
+docs/DETAIL.md      更细的中文说明
 ```
 
-`client.js` is plain JavaScript handed to the DSH module loader; there is no bundler.
+`client.js` 是直接交给 DSH 模块加载器的纯 JavaScript，没有打包器。
 
-## License
+## 许可证
 
-GPL-3.0-or-later. Copyright (C) 2026 zixiany. See [LICENSE](LICENSE).
+GPL-3.0-or-later。版权所有 (C) 2026 zixiany。见 [LICENSE](LICENSE)。

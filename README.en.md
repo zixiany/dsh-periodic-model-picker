@@ -55,9 +55,8 @@ In DeepSeek Harness, open **Plugins → Add plugin** and enter one of:
 
 Reload the page once if the composer seat does not switch immediately.
 
-Requirements: DSH `0.2.2-rc.5` or a release whose
-`conversation.input.model` slot still accepts a `priority` and an `inject` face.
-No build step and no npm dependencies.
+Requirements: DSH `>=0.2.2-0 <0.4.0-0`, declared as `engines.dsh` in `package.json` and
+verified on 0.3.0-rc.4. No build step and no npm dependencies.
 
 ## Usage
 

@@ -29,7 +29,7 @@
 
 如果输入框那一格没有立刻变化，刷新一次页面。
 
-要求 DSH `0.2.2-rc.5`（或至少 `conversation.input.model` 仍接受 `priority` 与 `inject` 的版本）。无构建步骤、无 npm 依赖。
+要求 DSH `>=0.2.2-0 <0.4.0-0`（声明在 `package.json` 的 `engines.dsh`；已在 0.3.0-rc.4 上实测）。无构建步骤、无 npm 依赖。
 
 ## 用法
 

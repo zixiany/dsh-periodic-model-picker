@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 — 2026-12-18
+
+- Declare `engines.dsh` as `>=0.2.2-0 <0.4.0-0`, so the plugin states the DSH versions it
+  supports and covers DSH 0.3.0-rc.4. No runtime code changed.
+
 ## 0.2.1 — 2026-12-01
 
 - The Chinese README is now `README.md`, so GitHub and npm show it first; the English
